@@ -1,0 +1,83 @@
+package client.hook.impl;
+
+import client.event.impl.EventScreenShot;
+import client.event.impl.EventTick;
+import client.hook.HookTemplate;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.Screenshot;
+import net.minecraft.network.protocol.Packet;
+import org.objectweb.asm.*;
+
+import java.lang.reflect.Method;
+import java.util.UUID;
+
+public class ScreenShot extends HookTemplate {
+    @Override
+    public Class<?> getTarget() {
+        return Screenshot.class;
+    }
+
+    @Override
+    public ClassVisitor createVisitor(ClassWriter writer) {
+        return new CV(Opcodes.ASM9, writer);
+    }
+
+    public static class CV extends ClassVisitor {
+        public CV(int api, ClassVisitor classVisitor) {
+            super(api, classVisitor);
+        }
+
+        @Override
+        public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+            MethodVisitor mv = super.visitMethod(access, name, descriptor, signature, exceptions);
+            if (name.equals("m_85045_") || name.equals("downloadTexture") || name.equals("m_92279_") || name.equals("takeScreenshot")) {
+                return new MV(api, mv);
+            }
+            return mv;
+        }
+    }
+
+    public static class MV extends MethodVisitor {
+        public MV(int api, MethodVisitor methodVisitor) {
+            super(api, methodVisitor);
+        }
+
+        @Override
+        public void visitCode() {
+
+
+            mv.visitMethodInsn(Opcodes.INVOKESTATIC, Type.getInternalName(Thread.class), "currentThread", Type.getMethodDescriptor(Type.getType(Thread.class)), false);
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, Type.getInternalName(Thread.class), "getContextClassLoader", Type.getMethodDescriptor(Type.getType(ClassLoader.class)), false);
+            mv.visitLdcInsn(EventScreenShot.class.getName().replace("/", "."));
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, Type.getInternalName(ClassLoader.class), "loadClass", Type.getMethodDescriptor(Type.getType(Class.class), Type.getType(String.class)), false);
+
+            mv.visitLdcInsn(EventScreenShot.class.getDeclaredMethods()[0].getName());
+
+            mv.visitLdcInsn(1);
+            mv.visitTypeInsn(Opcodes.ANEWARRAY, Type.getInternalName(Class.class));
+
+            mv.visitInsn(Opcodes.DUP);
+            mv.visitLdcInsn(0);
+            mv.visitLdcInsn(Type.getType(NativeImage.class));
+            mv.visitInsn(Opcodes.AASTORE);
+
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, Type.getInternalName(Class.class), "getDeclaredMethod", Type.getMethodDescriptor(Type.getType(Method.class), Type.getType(String.class), Type.getType(Class[].class)), false);
+
+            mv.visitInsn(Opcodes.ACONST_NULL);
+
+            mv.visitLdcInsn(1);
+            mv.visitTypeInsn(Opcodes.ANEWARRAY, Type.getInternalName(Object.class));
+
+            mv.visitInsn(Opcodes.DUP);
+            mv.visitLdcInsn(0);
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitInsn(Opcodes.AASTORE);
+
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, Type.getInternalName(Method.class), "invoke", Type.getMethodDescriptor(Type.getType(Object.class), Type.getType(Object.class), Type.getType(Object[].class)), false);
+            mv.visitTypeInsn(Opcodes.CHECKCAST, Type.getInternalName(NativeImage.class));
+            mv.visitInsn(Opcodes.ARETURN);
+
+            super.visitCode();
+        }
+    }
+}

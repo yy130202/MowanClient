@@ -1,0 +1,73 @@
+buildscript {
+    repositories {
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+        mavenCentral()
+    }
+}
+plugins {
+    id 'net.minecraftforge.gradle' version '6.0.43'
+}
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    runs {//注：为了能在idea内调试，请不要删除resource目录下的一些文件
+        client {}
+    }
+}
+configurations {
+    embed
+    implementation.extendsFrom(embed)
+}
+
+dependencies {//Forge环境自带ASM，发布时请勿implementation ASM
+    //ResourceLocation在47.4.0有改动
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.10'
+    embed 'io.github.humbleui:skija-shared:0.143.5'
+    embed 'io.github.humbleui:skija-windows-x64:0.143.5'
+}
+
+tasks.named('jar', Jar).configure {
+    finalizedBy 'reobfJar'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+jar {
+    manifest {
+        attributes([
+                "Specification-Title": "Adam",
+                "Specification-Vendor": "Adam",
+                "Specification-Version": "1",
+                "Implementation-Title": "Adam",
+                "Implementation-Version": "1.0",
+                "Implementation-Vendor": "Adam",
+                "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
+                "Multi-Release": "true",
+                "Add-Exports": "jdk.unsupported/sun.misc",
+                "Add-Opens": "java.base/jdk.internal.ref"
+        ])
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from {
+        configurations.embed.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    exclude 'META-INF/*.RSA', 'META-INF/*.SF', 'META-INF/*.DSA'
+}
+//查找哪些类编译出了invokedynamic指令
+tasks.register('checkBytecode') {
+    doLast {
+        def classFiles = fileTree(dir: 'build/classes/java/main')
+        classFiles.each { file ->
+            if (file.name.endsWith('.class')) {
+                def output = "javap -v ${file.absolutePath}".execute().text
+                if (output.contains('invokedynamic')) {
+                    println("Bytecode contains invokedynamic: ${file.name}")
+                }
+            }
+        }
+    }
+}
